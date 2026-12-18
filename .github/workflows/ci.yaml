@@ -82,8 +82,8 @@ jobs:
               spec:
                 containers:
                   - name: minio
-                    image: minio/minio:latest
-                    args: ["server", "/data"]
+                    # Official minio/minio image is no longer publicly available
+                    image: bitnamilegacy/minio:latest
                     env:
                       - name: MINIO_ROOT_USER
                         value: "minioadmin"
@@ -93,7 +93,7 @@ jobs:
                       - containerPort: 9000
                     volumeMounts:
                       - name: data
-                        mountPath: /data
+                        mountPath: /bitnami/minio/data
                 volumes:
                   - name: data
                     emptyDir: {}
@@ -118,7 +118,7 @@ jobs:
       - name: Ensure MinIO bucket exists
         run: |
           kubectl run mc-client --rm -i --restart=Never \
-            --image=minio/mc:latest \
+            --image=bitnamilegacy/minio-client:latest \
             -n minio \
             --command -- bash -c "
               mc alias set localminio http://minio.minio.svc.cluster.local:9000 minioadmin minioadmin && \

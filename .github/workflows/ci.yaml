@@ -4,9 +4,11 @@ on: [push, pull_request]
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest (26.04) has no setup-python builds for Python 3.8/3.9
+    runs-on: ubuntu-22.04
 
     strategy:
+      fail-fast: false
       matrix:
         python-version:
           - '3.8'

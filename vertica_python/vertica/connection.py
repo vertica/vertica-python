@@ -1061,8 +1061,9 @@ class Connection:
                                 # ✅ Valid TOTP — retry connection
                                 totp = totp_input
                                 self.close_socket()
-                                self.socket = self.establish_socket_connection(self.address_list)
-                                self._logger.info(f"Retrying with TOTP: '{totp}'")
+                                # Reconnect via _socket() so load balancing and TLS are reapplied
+                                self._socket()
+                                self._logger.info("Retrying with supplied TOTP")
 
                                 # ✅ Re-init required attributes
                                 self.backend_pid = 0

@@ -82,8 +82,8 @@ jobs:
               spec:
                 containers:
                   - name: minio
-                    # Official minio/minio image is no longer publicly available
-                    image: bitnamilegacy/minio:latest
+                    # minio/minio is no longer pullable from Docker Hub; use a pinned archived build
+                    image: bitnamilegacy/minio:2025.7.23
                     env:
                       - name: MINIO_ROOT_USER
                         value: "minioadmin"
@@ -118,7 +118,7 @@ jobs:
       - name: Ensure MinIO bucket exists
         run: |
           kubectl run mc-client --rm -i --restart=Never \
-            --image=bitnamilegacy/minio-client:latest \
+            --image=bitnamilegacy/minio-client:2025.7.21 \
             -n minio \
             --command -- bash -c "
               mc alias set localminio http://minio.minio.svc.cluster.local:9000 minioadmin minioadmin && \
@@ -137,6 +137,35 @@ jobs:
           kubectl get secret communal-creds -n my-verticadb-operator -o yaml || true
 
       # ---------------------------
+      # Vertica license (required by the VerticaDB operator)
+      # ---------------------------
+      - name: Create Vertica license secret
+        env:
+          VERTICA_LICENSE: ${{ secrets.VERTICA_LICENSE }}
+        run: |
+          set -uo pipefail
+
+          # Accept both base64-encoded and raw license content (without echoing the value)
+          if printf '%s' "${VERTICA_LICENSE}" | base64 -d > /tmp/license.dat 2>/dev/null && [ -s /tmp/license.dat ]; then
+            echo "Decoded VERTICA_LICENSE as base64."
+          else
+            printf '%s' "${VERTICA_LICENSE}" > /tmp/license.dat
+            echo "Using VERTICA_LICENSE as raw license content."
+          fi
+
+          if [ ! -s /tmp/license.dat ]; then
+            echo "::error::Resulting license file is empty. Check the 'VERTICA_LICENSE' secret value."
+            rm -f /tmp/license.dat
+            exit 1
+          fi
+
+          kubectl delete secret vertica-license -n my-verticadb-operator --ignore-not-found
+          kubectl create secret generic vertica-license \
+            -n my-verticadb-operator \
+            --from-file=license.dat=/tmp/license.dat
+          rm -f /tmp/license.dat
+
+      # ---------------------------
       # Vertica Operator + DB Deployment
       # ---------------------------
       - name: Install Vertica Operator
@@ -150,7 +179,8 @@ jobs:
               - name: AWS_DEFAULT_REGION
                 value: "us-east-1"
           EOF
-          helm upgrade --install vdb-op vertica-charts/verticadb-operator \
+          # Pinned to match VerticaPy CI; newer operators also require passwordSecret on VerticaDB
+          helm upgrade --install vdb-op vertica-charts/verticadb-operator --version 25.4.0-0 \
             -n my-verticadb-operator -f operator-values.yaml --wait --timeout 10m
           kubectl -n my-verticadb-operator get pods -o wide || true
 
@@ -168,6 +198,7 @@ jobs:
             image: opentext/vertica-k8s:latest
             dbName: vdb
             initPolicy: Create
+            licenseSecret: vertica-license
             communal:
               path: s3://vertica-fleeting/mkottakota/
               credentialSecret: communal-creds
